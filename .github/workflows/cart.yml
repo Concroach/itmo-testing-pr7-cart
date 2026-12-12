@@ -1,0 +1,48 @@
+name: Cart E2E
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cart:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Start Juice Shop 20.4.0
+        run: |
+          docker run -d --rm --name juice-shop -p 127.0.0.1:3000:3000 bkimminich/juice-shop:v20.4.0
+          curl -fsS --retry 60 --retry-all-errors --retry-delay 1 --max-time 5 http://127.0.0.1:3000/ -o /dev/null
+      - name: Run cart tests
+        run: npm test
+      - name: Upload full Playwright report and failure evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: cart-playwright-report
+          path: |
+            playwright-report/
+            test-results/
+            results.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Juice Shop logs
+        if: ${{ failure() }}
+        run: docker logs juice-shop
